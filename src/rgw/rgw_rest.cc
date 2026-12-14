@@ -304,6 +304,11 @@ void dump_header(req_state* const s,
                  const std::string_view& name,
                  const std::string_view& val)
 {
+  if (!s->response_headers.empty() &&
+      s->response_headers.count(std::string(name)) > 0) {
+    // overridden by lua, sent from end_header()
+    return;
+  }
   try {
     RESTFUL_IO(s)->send_header(name, val);
   } catch (rgw::io::Exception& e) {
@@ -601,6 +606,15 @@ void end_header(req_state* s, RGWOp* op, const char *content_type,
   } else {
     dump_header(s, "Server", "Ceph Object Gateway (" CEPH_RELEASE_NAME ")");
   }
+
+  // send response headers set by lua, moved out so dump_header() won't skip them
+  auto response_headers = std::exchange(s->response_headers, {});
+  for (const auto& [name, val] : response_headers) {
+    if (!val.empty()) {
+      dump_header(s, name, val);
+    }
+  }
+  s->response_headers = std::move(response_headers);
 
   try {
     RESTFUL_IO(s)->complete_header();

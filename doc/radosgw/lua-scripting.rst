@@ -173,6 +173,8 @@ Request Fields
 +----------------------------------------------------+----------+--------------------------------------------------------------+----------+-----------+----------+
 | ``Request.Response.Message``                       | string   | response message                                             | no       | yes       | no       |
 +----------------------------------------------------+----------+--------------------------------------------------------------+----------+-----------+----------+
+| ``Request.Response.Headers``                       | table    | string to string map of response headers (see below)         | yes      | yes       | no       |
++----------------------------------------------------+----------+--------------------------------------------------------------+----------+-----------+----------+
 | ``Request.SwiftAccountName``                       | string   | swift account name                                           | no       | no        | yes      |
 +----------------------------------------------------+----------+--------------------------------------------------------------+----------+-----------+----------+
 | ``Request.Bucket``                                 | table    | info on the bucket                                           | no       | no        | no       |
@@ -358,6 +360,18 @@ Return Value Context
 The Lua script’s return value is evaluated only during the prerequest and postauth context and is ignored in any other RGW request-processing context.
 The HTTP response status code is 403 (Forbidden) by default when a request is blocked by Lua. The response code can be changed using ``Request.Response.HTTPStatusCode`` and ``Request.Response.HTTPStatus``.
 If a request is aborted this way, the ``data`` and ``postrequest`` context will also be aborted.
+
+Response Headers
+~~~~~~~~~~~~~~~~
+``Request.Response.Headers`` may be used in the ``prerequest`` and ``postauth`` contexts to add or replace HTTP response headers. Header names are case insensitive.
+A header set here replaces any header with the same name that RGW would send. Setting a header to an empty string removes it from the response, and setting it to ``nil`` removes the Lua override.
+Header names and values containing CR, LF or NUL, and names containing ``:`` or spaces, are rejected. ``Content-Length`` and ``Transfer-Encoding`` cannot be set.
+Changes made in the ``postrequest`` context have no effect, since the response headers were already sent.
+
+.. code-block:: lua
+
+  Request.Response.Headers["X-RGW-Op"] = Request.RGWOp
+  Request.Response.Headers["Server"] = ""
 
 Background Context
 ------------------

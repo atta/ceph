@@ -119,9 +119,33 @@ int AddEvent(lua_State* L)  {
   return 0;
 }
 
+using response_headers_t = decltype(req_state::response_headers);
+
+// reject header names and values that would break the HTTP response
+int ResponseHeadersNewIndex(lua_State* L) {
+  constexpr std::string_view invalid_chars{"\r\n\0", 3};
+  const auto key = lua_checkstring_view(L, 2);
+  const auto value = lua_isnil(L, 3) ? std::string_view{} : lua_checkstring_view(L, 3);
+  if (key.empty() || key.find_first_of(invalid_chars) != key.npos ||
+      key.find_first_of(": ") != key.npos ||
+      value.find_first_of(invalid_chars) != value.npos ||
+      // sent outside of dump_header(), cannot be overridden
+      boost::iequals(key, "Content-Length") || boost::iequals(key, "Transfer-Encoding")) {
+    return luaL_error(L, "invalid response header");
+  }
+  return StringMapWriteableNewIndex<response_headers_t>(L);
+}
+
 struct ResponseMetaTable : public EmptyMetaTable {
   static int IndexClosure(lua_State* L) {
     const auto err = reinterpret_cast<const rgw_err*>(lua_touserdata(L, lua_upvalueindex(SECOND_UPVAL)));
+
+    if (boost::iequals(lua_checkstring_view(L, 2), "Headers")) {
+      const auto headers = reinterpret_cast<response_headers_t*>(lua_touserdata(L, lua_upvalueindex(THIRD_UPVAL)));
+      create_metatable<StringMapMetaTable<response_headers_t, ResponseHeadersNewIndex>>(
+        L, table_name_upvalue(L), "Headers", false, headers);
+      return ONE_RETURNVAL;
+    }
 
     static constexpr std::array fields {
       lua_member<&rgw_err::http_ret>("HTTPStatusCode"),
@@ -693,7 +717,8 @@ struct RequestMetaTable : public EmptyMetaTable {
         return ONE_RETURNVAL;
       }),
       lua_callback("Response", [](lua_field_context field, request_lua_context& ctx) {
-        create_metatable<ResponseMetaTable>(field.L, field.table_name, field.field_name, false, &(ctx.s.err));
+        create_metatable<ResponseMetaTable>(field.L, field.table_name, field.field_name, false,
+                                            &(ctx.s.err), &(ctx.s.response_headers));
         return ONE_RETURNVAL;
       }),
       lua_callback("SwiftAccountName", [](lua_field_context field, request_lua_context& ctx) {

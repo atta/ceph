@@ -319,6 +319,42 @@ TEST(TestRGWLua, SetResponse)
   ASSERT_EQ(rc, 0);
 }
 
+TEST(TestRGWLua, SetResponseHeaders)
+{
+  const std::string script = R"(
+    Request.Response.Headers["X-Foo"] = "bar"
+    assert(Request.Response.Headers["x-foo"] == "bar")
+    Request.Response.Headers["Server"] = ""
+    Request.Response.Headers["X-Gone"] = "1"
+    Request.Response.Headers["X-Gone"] = nil
+    assert(Request.Response.Headers["X-Gone"] == nil)
+  )";
+
+  DEFINE_REQ_STATE;
+
+  const auto rc = lua::request::execute(nullptr, nullptr, &s, nullptr, script);
+  ASSERT_EQ(rc, 0);
+  ASSERT_EQ(s.response_headers.size(), 2U);
+  ASSERT_EQ(s.response_headers["x-foo"], "bar");
+  ASSERT_EQ(s.response_headers["server"], "");
+}
+
+TEST(TestRGWLua, SetResponseHeadersInvalid)
+{
+  DEFINE_REQ_STATE;
+
+  for (const auto& script : {
+      R"(Request.Response.Headers["X-Foo"] = "bar\r\nX-Evil: 1")",
+      R"(Request.Response.Headers["X-Foo: bar"] = "1")",
+      R"(Request.Response.Headers[""] = "1")",
+      R"(Request.Response.Headers["X-Foo"] = "bar\0baz")",
+      R"(Request.Response.Headers["content-length"] = "1")"}) {
+    const auto rc = lua::request::execute(nullptr, nullptr, &s, nullptr, script);
+    ASSERT_NE(rc, 0);
+  }
+  ASSERT_TRUE(s.response_headers.empty());
+}
+
 TEST(TestRGWLua, RGWIdNotWriteable)
 {
   const std::string script = R"(

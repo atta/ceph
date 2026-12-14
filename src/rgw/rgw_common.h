@@ -1335,6 +1335,8 @@ struct req_state : DoutPrefixProvider {
   const char *length{nullptr};
   int64_t content_length{0};
   std::map<std::string, std::string> generic_attrs;
+  // response headers set by lua, override headers set by RGW (empty value removes)
+  std::map<std::string, std::string, ltstr_nocase> response_headers;
   rgw_err err;
   bool expect_cont{false};
   uint64_t obj_size{0};
