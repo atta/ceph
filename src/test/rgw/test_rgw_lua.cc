@@ -355,6 +355,41 @@ TEST(TestRGWLua, SetResponseHeadersInvalid)
   ASSERT_TRUE(s.response_headers.empty());
 }
 
+TEST(TestRGWLua, RequestHeaders)
+{
+  const std::string script = R"(
+    assert(Request.HTTP.Headers["X-Trace-Id"] == "abc123")
+    assert(Request.HTTP.Headers["x-trace-id"] == "abc123")
+    assert(Request.HTTP.Headers["HTTP_X_TRACE_ID"] == "abc123")
+    assert(Request.HTTP.Headers["Content-Type"] == "text/plain")
+    assert(Request.HTTP.Headers["X-Missing"] == nil)
+    local count = 0
+    for k, v in pairs(Request.HTTP.Headers) do
+      count = count + 1
+    end
+    assert(count == 2)
+  )";
+
+  DEFINE_REQ_STATE;
+  e.set("HTTP_X_TRACE_ID", "abc123");
+  e.set("CONTENT_TYPE", "text/plain");
+
+  const auto rc = lua::request::execute(nullptr, nullptr, &s, nullptr, script);
+  ASSERT_EQ(rc, 0);
+}
+
+TEST(TestRGWLua, RequestHeadersNotWriteable)
+{
+  const std::string script = R"(
+    Request.HTTP.Headers["X-Trace-Id"] = "abc123"
+  )";
+
+  DEFINE_REQ_STATE;
+
+  const auto rc = lua::request::execute(nullptr, nullptr, &s, nullptr, script);
+  ASSERT_NE(rc, 0);
+}
+
 TEST(TestRGWLua, RGWIdNotWriteable)
 {
   const std::string script = R"(

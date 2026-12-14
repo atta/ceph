@@ -289,6 +289,8 @@ Request Fields
 +----------------------------------------------------+----------+--------------------------------------------------------------+----------+-----------+----------+
 | ``Request.HTTP.Metadata``                          | table    | string to string metadata map                                | yes      | yes       | no       |
 +----------------------------------------------------+----------+--------------------------------------------------------------+----------+-----------+----------+
+| ``Request.HTTP.Headers``                           | table    | string to string map of request headers (see below)          | yes      | no        | no       |
++----------------------------------------------------+----------+--------------------------------------------------------------+----------+-----------+----------+
 | ``Request.HTTP.StorageClass``                      | string   | storage class                                                | no       | yes       | yes      |
 +----------------------------------------------------+----------+--------------------------------------------------------------+----------+-----------+----------+
 | ``Request.HTTP.Host``                              | string   | host name                                                    | no       | no        | no       |
@@ -372,6 +374,21 @@ Changes made in the ``postrequest`` context have no effect, since the response h
 
   Request.Response.Headers["X-RGW-Op"] = Request.RGWOp
   Request.Response.Headers["Server"] = ""
+
+Request Headers
+~~~~~~~~~~~~~~~
+``Request.HTTP.Headers`` gives read-only access to the request headers, as stored by the frontend: ``X-Trace-Id`` is stored as ``HTTP_X_TRACE_ID``,
+while ``Content-Type`` and ``Content-Length`` are stored as ``CONTENT_TYPE`` and ``CONTENT_LENGTH``. Lookups are case insensitive and accept both the header name and the stored name.
+Iterating over the table returns the stored names, and also other request variables set by the frontend, such as ``REQUEST_METHOD`` and ``REMOTE_ADDR``.
+Note that this includes the ``Authorization`` header.
+
+.. code-block:: lua
+
+  local trace_id = Request.HTTP.Headers["X-Trace-Id"]
+  if trace_id then
+    RGWDebugLog("request " .. Request.Id .. " trace id: " .. trace_id)
+    Request.Response.Headers["X-Trace-Id"] = trace_id
+  end
 
 Background Context
 ------------------

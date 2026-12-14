@@ -604,6 +604,32 @@ struct PoliciesMetaTable :
   IndexedContainerMetaTable<std::vector<rgw::IAM::Policy>, PolicyMetaTable> {
 };
 
+// read-only request headers, as stored by the frontend in the RGWEnv
+// "X-Foo" is looked up as "HTTP_X_FOO", raw names like "HTTP_X_FOO" also work
+struct RequestHeadersMetaTable : public StringMapMetaTable<env_map_t> {
+  static int IndexClosure(lua_State* L) {
+    std::ignore = table_name_upvalue(L);
+    const auto map = reinterpret_cast<env_map_t*>(lua_touserdata(L, lua_upvalueindex(SECOND_UPVAL)));
+
+    const auto index = lua_checkstring_view(L, 2);
+
+    auto it = find_string_map_entry(*map, index);
+    if (it == map->end()) {
+      std::string key = (boost::iequals(index, "Content-Type") ||
+                         boost::iequals(index, "Content-Length")) ? "" : "HTTP_";
+      // same transformation as the frontend applies to header names
+      uppercase_dash_transform(index, std::back_inserter(key), true);
+      it = map->find(key);
+    }
+    if (it == map->end()) {
+      return return_nil(L);
+    }
+
+    push_lua_value(L, it->second);
+    return ONE_RETURNVAL;
+  }
+};
+
 struct HTTPMetaTable : public EmptyMetaTable {
   using http_args_map = std::remove_cvref_t<
     decltype(std::declval<RGWHTTPArgs&>().get_params())>;
@@ -627,6 +653,12 @@ struct HTTPMetaTable : public EmptyMetaTable {
       lua_callback("Metadata", [](lua_field_context ctx, req_info& info) {
         create_metatable<StringMapMetaTable<meta_map_t, StringMapWriteableNewIndex<meta_map_t>>>(
           ctx.L, ctx.table_name, ctx.field_name, false, &(info.x_meta_map));
+        return ONE_RETURNVAL;
+      }),
+      lua_callback("Headers", [](lua_field_context ctx, req_info& info) {
+        create_metatable<RequestHeadersMetaTable>(
+          ctx.L, ctx.table_name, ctx.field_name, false,
+          const_cast<env_map_t*>(&(info.env->get_map())));
         return ONE_RETURNVAL;
       }),
       lua_mutable_member<&req_info::host>("Host"),
